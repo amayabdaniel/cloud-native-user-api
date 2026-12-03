@@ -37,7 +37,7 @@ spec:
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: "{{ required "image.repository is required — pin the ECR repo URL (e.g. --set image.repository=<account>.dkr.ecr.<region>.amazonaws.com/fastapi-app)" .Values.image.repository }}:{{ required "image.tag is required — do not use :latest, pin an explicit tag (e.g. --set image.tag=v0.1.0)" .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http

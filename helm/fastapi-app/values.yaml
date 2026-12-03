@@ -1,8 +1,17 @@
 replicaCount: 1
 
 image:
-  repository: ""  # Set to ECR repo URL
-  tag: "latest"
+  # repository and tag must BOTH be pinned explicitly at install time
+  # (helm install/upgrade ... --set image.repository=<ecr-url>
+  # --set image.tag=v0.1.0). Defaults are empty rather than carrying a
+  # placeholder or "latest" so the `required` helpers in
+  # templates/deployment.yaml fail loud on a missing pin — a rolling
+  # "latest" tag lets a container host silently ship a different
+  # binary on the next pod restart, defeats image signing and defeats
+  # reproducible incident forensics. Same reasoning as gpucast's chart
+  # (deploy/helm/gpucast/values.yaml).
+  repository: ""
+  tag: ""
   pullPolicy: IfNotPresent
 
 nameOverride: ""
