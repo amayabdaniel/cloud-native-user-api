@@ -1,23 +1,16 @@
 {{- /*
-  image.tag floating-alias guard. The prior commit's `required`
-  wrapper tightened the ERROR STRING to "do not use :latest" but
-  the predicate behind it is non-empty-only — so
-  `--set image.tag=latest` (the exact value the comment and the
-  gpucast-imported rationale are written against) still rendered.
-  A guard's message is a fact claim; a message strictly wider
-  than its predicate certifies a check that does not run. Widen
-  to match: reject the canonical rolling aliases by name, so the
-  stated reason (silent rebinds on pod restart defeat image
-  signing + incident forensics) is actually served. Empty tag
-  still fails at `required` with the "pin an immutable tag"
-  message; a floating tag fails here naming the exact string the
-  operator passed.
+  image.tag floating-alias guard. The alias list and the reject
+  predicate live in templates/_helpers.tpl so this chart has ONE
+  source of truth; schemaJob.image is checked by the same list
+  via rejectFloatingImageRef. Empty tag fails at `required` with
+  the "pin an immutable tag" message; a floating tag fails in the
+  helper naming the exact string the operator passed. History:
+  0797a45 shipped the widened predicate inline after e8650da's
+  non-empty-only check let `--set image.tag=latest` through — see
+  feedback_guard_message_is_a_measurement.
 */ -}}
 {{- $tag := required "image.tag is required — pin an immutable tag (e.g. --set image.tag=v0.1.0); floating tags like latest/stable/edge/nightly/main/master defeat image signing and reproducible incident forensics" .Values.image.tag -}}
-{{- $floatingTags := list "latest" "stable" "edge" "nightly" "main" "master" -}}
-{{- if has $tag $floatingTags -}}
-{{- fail (printf "image.tag=%q is a floating tag — pin an immutable tag (e.g. --set image.tag=v0.1.0); floating tags defeat image signing and reproducible incident forensics" $tag) -}}
-{{- end -}}
+{{- include "fastapi-app.rejectFloatingTag" (dict "tag" $tag "key" "image.tag" "hint" "--set image.tag=v0.1.0") -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -36,6 +29,7 @@ spec:
     spec:
       serviceAccountName: {{ include "fastapi-app.serviceAccountName" . }}
       {{- if .Values.schemaJob.enabled }}
+      {{- include "fastapi-app.rejectFloatingImageRef" (dict "img" .Values.schemaJob.image "key" "schemaJob.image" "hint" "--set schemaJob.image=postgres:17.2-alpine") }}
       initContainers:
         - name: schema-migrate
           image: {{ .Values.schemaJob.image }}

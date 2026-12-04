@@ -59,4 +59,30 @@ resources:
 
 schemaJob:
   enabled: true
+  # schemaJob.image runs DDL against the Aurora cluster at install
+  # time, which makes it the same silent-upgrade class as
+  # image.repository/image.tag — the rejectFloatingImageRef helper
+  # in templates/_helpers.tpl runs this value through the same
+  # alias list (latest/stable/edge/nightly/main/master). Rejections
+  # also cover unqualified images (`postgres` with no tag, which
+  # Kubernetes resolves to `:latest` implicitly) and leave digest-
+  # pinned refs (`postgres@sha256:...`) alone as immutable.
+  #
+  # POSTURE CALL for Daniel: `17-alpine` passes exact-membership
+  # (it's a major-pin, not a universal rolling alias) but the
+  # Postgres official image rebuilds it on every patch release and
+  # on base-image CVE respins. The stated rationale ("defeat image
+  # signing and reproducible incident forensics") applies to it too.
+  # Two tightening options, each visible rather than silently
+  # picked:
+  #   a) patch pin — e.g. postgres:17.2-alpine, swap on upgrade
+  #   b) digest pin — e.g. postgres@sha256:<hash>, strictest, no
+  #      silent rebinds at any level, but needs an explicit
+  #      --set schemaJob.image=... at every install
+  # My recommendation: (b) digest pin for the schema-migration job
+  # specifically, because it runs with Aurora-writer credentials
+  # and the blast radius of a silently-rebuilt binary there is
+  # strictly larger than the app container's. Left unchanged here
+  # so the choice is yours; the guard enforces the floor, you set
+  # the ceiling.
   image: postgres:17-alpine
