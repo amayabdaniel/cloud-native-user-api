@@ -53,12 +53,20 @@ latest stable edge nightly main master
   floating alias. Caller passes a dict with `tag` (the tag value),
   `key` (the values.yaml path the operator must correct), and `hint`
   (an example immutable --set invocation). Used by image.tag where
-  the tag is already a separate value.
+  the tag is already a separate value. Match is case-insensitive
+  (`lower $tag` then membership) so `LATEST`, `Latest` and `MaIn`
+  cannot sneak past — the OCI distribution-spec treats tags as
+  lowercase, but the Go client passes them through and the
+  pre-widening predicate let case-mixed variants render green
+  (fleet-wide convergence: aigov 67575f9, gpucast 701866b, this
+  chart f922cad → <this commit>). Message states the match is
+  case-insensitive so the operator sees why `LATEST` was rejected
+  against a lowercase list.
 */ -}}
 {{- define "fastapi-app.rejectFloatingTag" -}}
 {{- $floating := splitList " " (include "fastapi-app.floatingTags" .) -}}
-{{- if has .tag $floating -}}
-{{- fail (printf "%s=%q is a floating tag — pin an immutable tag (e.g. %s); floating tags defeat image signing and reproducible incident forensics" .key .tag .hint) -}}
+{{- if has (lower .tag) $floating -}}
+{{- fail (printf "%s=%q is a floating tag (case-insensitive match against latest/stable/edge/nightly/main/master) — pin an immutable tag (e.g. %s); floating tags defeat image signing and reproducible incident forensics" .key .tag .hint) -}}
 {{- end -}}
 {{- end -}}
 
@@ -68,14 +76,25 @@ latest stable edge nightly main master
   carries a floating tag. Shape differs from image.tag because the
   tag isn't pre-split. Caller passes `img`, `key`, `hint`.
 
-    - @sha256:... : digest-pinned, immutable by construction, pass.
-    - no `:` at all : no explicit tag, Kubernetes resolves to :latest
-      implicitly on pull — reject with a message naming the shape.
-    - otherwise : take the LAST `:`-segment as the tag (last-colon
-      split, not first — a registry with a port like
-      `registry:5000/postgres:17.2` would break a first-colon split
-      but resolves correctly to `17.2` under last-colon), and run
-      it through the shared reject list.
+    - @-FIRST branch: if the string contains `@`, treat it as a
+      digest reference (name@sha256:digest, or registry:port/name@sha256:digest).
+      Digest-pinned, immutable by construction, accept. Order
+      matters — `@` must be checked before `:` because
+      `registry:5000/x@sha256:abc` contains BOTH, and the obvious
+      colon-first ordering would mis-parse the digest hash as a
+      tag.
+    - no `:` at all: no explicit tag, Kubernetes resolves to
+      :latest implicitly on pull — reject.
+    - otherwise: take the LAST `:`-segment as the tag (last-colon
+      split, not first — `registry:5000/postgres:17.2` would break
+      under first-colon, resolves to `17.2` under last-colon), and
+      run its LOWERCASE form through the shared reject list. The
+      registry/repository path above the tag is left UNTOUCHED
+      because the OCI spec is case-sensitive on those segments
+      (`ghcr.io/MyTeam/Postgres:17.2` is a real, different image
+      from `ghcr.io/myteam/postgres:17.2`), so only the split-off
+      $tag gets lowercased. Error messages echo the original
+      (as-typed) string so the operator sees what they passed.
 */ -}}
 {{- define "fastapi-app.rejectFloatingImageRef" -}}
 {{- $img := .img -}}
@@ -88,8 +107,8 @@ latest stable edge nightly main master
 {{- else -}}
 {{- $tag := last (splitList ":" $img) -}}
 {{- $floating := splitList " " (include "fastapi-app.floatingTags" .) -}}
-{{- if has $tag $floating -}}
-{{- fail (printf "%s=%q has floating tag %q — pin an immutable tag (e.g. %s) or a digest; floating tags defeat image signing and reproducible incident forensics" $key $img $tag $hint) -}}
+{{- if has (lower $tag) $floating -}}
+{{- fail (printf "%s=%q has floating tag %q (case-insensitive match against latest/stable/edge/nightly/main/master) — pin an immutable tag (e.g. %s) or a digest; floating tags defeat image signing and reproducible incident forensics" $key $img $tag $hint) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

@@ -9,7 +9,7 @@
   non-empty-only check let `--set image.tag=latest` through — see
   feedback_guard_message_is_a_measurement.
 */ -}}
-{{- $tag := required "image.tag is required — pin an immutable tag (e.g. --set image.tag=v0.1.0); floating tags like latest/stable/edge/nightly/main/master defeat image signing and reproducible incident forensics" .Values.image.tag -}}
+{{- $tag := required "image.tag is required — pin an immutable tag (e.g. --set image.tag=v0.1.0); floating tags (case-insensitive match against latest/stable/edge/nightly/main/master) defeat image signing and reproducible incident forensics" .Values.image.tag -}}
 {{- include "fastapi-app.rejectFloatingTag" (dict "tag" $tag "key" "image.tag" "hint" "--set image.tag=v0.1.0") -}}
 apiVersion: apps/v1
 kind: Deployment

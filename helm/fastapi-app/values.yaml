@@ -63,10 +63,14 @@ schemaJob:
   # time, which makes it the same silent-upgrade class as
   # image.repository/image.tag — the rejectFloatingImageRef helper
   # in templates/_helpers.tpl runs this value through the same
-  # alias list (latest/stable/edge/nightly/main/master). Rejections
-  # also cover unqualified images (`postgres` with no tag, which
-  # Kubernetes resolves to `:latest` implicitly) and leave digest-
-  # pinned refs (`postgres@sha256:...`) alone as immutable.
+  # alias list (latest/stable/edge/nightly/main/master,
+  # case-insensitive so `LATEST` and `Main` cannot sneak past).
+  # Rejections also cover unqualified images (`postgres` with no
+  # tag, which Kubernetes resolves to `:latest` implicitly) and
+  # leave digest-pinned refs (`postgres@sha256:...`) alone as
+  # immutable. The registry/repository path above the tag is left
+  # case-untouched (OCI is case-sensitive on those segments), so
+  # `ghcr.io/MyTeam/Postgres:17.2` is accepted unchanged.
   #
   # POSTURE CALL for Daniel: `17-alpine` passes exact-membership
   # (it's a major-pin, not a universal rolling alias) but the
