@@ -1,3 +1,13 @@
+{{- /*
+  image.tag floating-alias guard. Mirrors helm/fastapi-app's guard
+  (see 0797a45 → 5a098fe); the shared predicate lives in
+  templates/_helpers.tpl of both charts and is kept in sync via
+  scripts/check-helper-drift.sh. Empty tag fails at `required` with
+  the "pin an immutable tag" message; a floating tag fails in the
+  helper naming the exact string the operator passed.
+*/ -}}
+{{- $tag := required "image.tag is required — pin an immutable tag (e.g. --set image.tag=v0.15.1); floating tags (case-insensitive match against latest/stable/edge/nightly/main/master) defeat image signing and reproducible incident forensics" .Values.image.tag -}}
+{{- include "vllm.rejectFloatingTag" (dict "tag" $tag "key" "image.tag" "hint" "--set image.tag=v0.15.1") -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -16,7 +26,7 @@ spec:
     spec:
       containers:
         - name: vllm
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: "{{ .Values.image.repository }}:{{ $tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - "--model"

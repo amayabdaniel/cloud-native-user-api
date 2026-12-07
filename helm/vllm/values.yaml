@@ -1,6 +1,16 @@
 replicaCount: 1
 
 image:
+  # image.tag must be an immutable pin at install time. The
+  # rejectFloatingTag helper in templates/_helpers.tpl rejects
+  # latest/stable/edge/nightly/main/master (case-insensitive) even
+  # when passed explicitly — a rolling tag lets the registry
+  # silently ship a different binary on the next pod restart and
+  # defeats image signing and reproducible incident forensics. The
+  # shared predicate is byte-identical to helm/fastapi-app's; a
+  # drift check in scripts/check-helper-drift.sh fails CI when the
+  # two blocks diverge. Pin to a version or a digest
+  # (@sha256:...) — digests pass the guard unchanged.
   repository: vllm/vllm-openai
   tag: "v0.15.1"
   pullPolicy: IfNotPresent
