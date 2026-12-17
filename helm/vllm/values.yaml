@@ -7,9 +7,11 @@ image:
   # when passed explicitly — a rolling tag lets the registry
   # silently ship a different binary on the next pod restart and
   # defeats image signing and reproducible incident forensics. The
-  # shared predicate is byte-identical to helm/fastapi-app's; a
-  # drift check in scripts/check-helper-drift.sh fails CI when the
-  # two blocks diverge. Pin to a version or a digest
+  # shared predicate is byte-identical to helm/fastapi-app's;
+  # `make helm-drift` fails when the two blocks diverge. This line
+  # used to say "fails CI" — there is no CI in this repo, so the
+  # sentence named an enforcement point that did not exist. Pin to a
+  # version or a digest
   # (@sha256:...) — digests pass the guard unchanged.
   repository: vllm/vllm-openai
   tag: "v0.15.1"

@@ -82,8 +82,41 @@ cloud-native-user-api/
 - Terragrunt >= 0.99
 - AWS CLI v2 (configured with credentials)
 - kubectl
-- Helm 3
+- Helm 3 or 4 (the guard matrix was measured against v4.2.0; the charts are `apiVersion: v2`, which both majors render)
 - Python 3.12+ (for notebook)
+
+## Verification
+
+```bash
+make check
+```
+
+Runs, in order: `ruff` over the Python, `pytest` over `code/tests`,
+`helm lint` on both charts, the image-pin guard matrix
+(`scripts/check-helm-guards.sh`), and the shared-helper drift check
+(`scripts/check-helper-drift.sh`). Needs `helm` on `PATH`; it touches
+no AWS credentials and starts no containers, so it is safe to run on
+a laptop with no profile configured.
+
+| Target | What it answers | Scale |
+|--------|-----------------|-------|
+| `make lint` | Does the Python pass the repo's ruff rules? | `code/`, `notebooks/` |
+| `make test` | Do the fail-secure password rule and the bounded vLLM read still hold? | 29 cases |
+| `make helm-lint` | Do both charts render at all with pinned values? | 2 charts |
+| `make helm-guards` | Does each chart **refuse** what its error messages claim it refuses — and for the stated reason? | 52 cases |
+| `make helm-drift` | Have the helpers copied between the two charts diverged? | 6 defines, all classified |
+
+`make helm-guards` exists because the guards it exercises shipped
+over four commits with nothing in the repo rendering a chart: no
+workflow, no Makefile, and only the stock samples in `.git/hooks`.
+Rendering them for the first time found `registry:5000/postgres`
+being accepted — a reference with no tag at all, which Kubernetes
+resolves to `:latest` on pull, waved through because the guard's
+no-tag test looked for a colon anywhere in the string and a registry
+port supplies one. Every case in the matrix asserts the message as
+well as the exit status: `postgres:` was already failing the render,
+but at the YAML parser, which tells an operator nothing about
+pinning.
 
 ## Local Development
 

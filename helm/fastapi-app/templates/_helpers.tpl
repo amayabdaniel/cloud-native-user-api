@@ -72,29 +72,52 @@ latest stable edge nightly main master
 
 {{- /*
   rejectFloatingImageRef: fails if a COMPOUND image reference (one
-  opaque `[registry[:port]/]name:tag` or `name@sha256:digest` string)
-  carries a floating tag. Shape differs from image.tag because the
-  tag isn't pre-split. Caller passes `img`, `key`, `hint`.
+  opaque `[registry[:port]/]name[:tag]` or `name@sha256:digest`
+  string) carries a floating tag, an empty tag, or no tag at all.
+  Shape differs from image.tag because the tag isn't pre-split.
+  Caller passes `img`, `key`, `hint`.
+
+  Parsing rule: an OCI reference's registry component is the FIRST
+  slash-separated segment and the tag can only appear in the LAST
+  one, so the tag is found by splitting off the last path segment
+  FIRST and only then looking for a colon. The earlier version
+  tested `contains ":" $img` against the WHOLE string, which a
+  registry port satisfies: `registry:5000/postgres` and
+  `localhost:5000/postgres` carry no tag at all and both rendered
+  green, which is precisely the case the no-tag branch exists to
+  reject (measured 2026-12-17; the registry-port form was already
+  named in this comment for the digest ordering and still slipped
+  through the tag check).
 
     - @-FIRST branch: if the string contains `@`, treat it as a
-      digest reference (name@sha256:digest, or registry:port/name@sha256:digest).
-      Digest-pinned, immutable by construction, accept. Order
-      matters — `@` must be checked before `:` because
-      `registry:5000/x@sha256:abc` contains BOTH, and the obvious
-      colon-first ordering would mis-parse the digest hash as a
-      tag.
-    - no `:` at all: no explicit tag, Kubernetes resolves to
-      :latest implicitly on pull — reject.
-    - otherwise: take the LAST `:`-segment as the tag (last-colon
-      split, not first — `registry:5000/postgres:17.2` would break
-      under first-colon, resolves to `17.2` under last-colon), and
-      run its LOWERCASE form through the shared reject list. The
-      registry/repository path above the tag is left UNTOUCHED
-      because the OCI spec is case-sensitive on those segments
-      (`ghcr.io/MyTeam/Postgres:17.2` is a real, different image
-      from `ghcr.io/myteam/postgres:17.2`), so only the split-off
-      $tag gets lowercased. Error messages echo the original
-      (as-typed) string so the operator sees what they passed.
+      digest reference (name@sha256:digest, or
+      registry:port/name@sha256:digest). Digest-pinned, immutable by
+      construction, accept. Order matters — `@` must be checked
+      before the tag split because `registry:5000/x@sha256:abc`
+      contains both, and a colon-first ordering would mis-parse the
+      digest hash as a tag.
+    - no `:` in the LAST path segment: no explicit tag, Kubernetes
+      resolves to :latest implicitly on pull — reject.
+    - a `:` with nothing after it (`postgres:`): empty tag. Before
+      this branch existed the render did fail, but at the YAML
+      parser ("mapping values are not allowed in this context",
+      pointing at the rendered manifest), which tells the operator
+      nothing about pinning. rc=1 for the wrong reason is not a
+      guard — see feedback_correct_error_hides_missing_one.
+    - otherwise: take the tag as everything after the last `:` of
+      that segment and run its LOWERCASE form through the shared
+      reject list. The registry/repository path above the tag is
+      left UNTOUCHED because the OCI spec is case-sensitive on
+      those segments (`ghcr.io/MyTeam/Postgres:17.2` is a real,
+      different image from `ghcr.io/myteam/postgres:17.2`), so only
+      the split-off $tag gets lowercased. Error messages echo the
+      original (as-typed) string so the operator sees what they
+      passed.
+
+  Every branch above is exercised by scripts/check-helm-guards.sh,
+  which asserts BOTH the accept/reject verdict and a substring of
+  the specific message — a reject for an unrelated reason reads as
+  a pass to any check that only looks at the exit code.
 */ -}}
 {{- define "fastapi-app.rejectFloatingImageRef" -}}
 {{- $img := .img -}}
@@ -102,13 +125,18 @@ latest stable edge nightly main master
 {{- $hint := .hint -}}
 {{- if contains "@" $img -}}
 {{- /* digest-pinned, immutable; accept */ -}}
-{{- else if not (contains ":" $img) -}}
+{{- else -}}
+{{- $ref := last (splitList "/" $img) -}}
+{{- if not (contains ":" $ref) -}}
 {{- fail (printf "%s=%q has no explicit tag — pin an immutable tag (e.g. %s) or a digest; an unqualified image resolves to :latest implicitly and floats on every pod restart" $key $img $hint) -}}
 {{- else -}}
-{{- $tag := last (splitList ":" $img) -}}
+{{- $tag := last (splitList ":" $ref) -}}
 {{- $floating := splitList " " (include "fastapi-app.floatingTags" .) -}}
-{{- if has (lower $tag) $floating -}}
+{{- if eq $tag "" -}}
+{{- fail (printf "%s=%q ends in a bare colon — the tag is empty, which resolves to :latest implicitly; pin an immutable tag (e.g. %s) or a digest" $key $img $hint) -}}
+{{- else if has (lower $tag) $floating -}}
 {{- fail (printf "%s=%q has floating tag %q (case-insensitive match against latest/stable/edge/nightly/main/master) — pin an immutable tag (e.g. %s) or a digest; floating tags defeat image signing and reproducible incident forensics" $key $img $tag $hint) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

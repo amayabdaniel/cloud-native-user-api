@@ -37,9 +37,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   + a vendored charts/ tarball — a drift surface replaced, not
   removed. The duplication risk the _dsn() case shipped on is handled
   by scripts/check-helper-drift.sh, which diffs the two blocks and
-  fails when they differ. If this define's body is edited, the same
-  edit must land in helm/fastapi-app/templates/_helpers.tpl in the
-  same commit, or the drift check will reject it. rejectFloatingImageRef
+  fails when they differ — invoked by `make helm-drift`, which is the
+  half that was missing until 2026-12-17: the script existed, said in
+  its own header that it ran in CI and in a pre-commit hook, and this
+  repo had neither. If this define's body is edited, the same edit
+  must land in helm/fastapi-app/templates/_helpers.tpl in the same
+  commit, or the drift check will reject it. rejectFloatingImageRef
   lives only in fastapi-app because schemaJob.image is the only
   compound-string image field in the repo; vllm's image is split
   (repository + tag) so only the tag-level guard is needed here.
